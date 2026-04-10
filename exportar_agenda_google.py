@@ -148,7 +148,7 @@ def fetch_events(
                     "event_id": event.get("id"),
                     "status": event.get("status"),
                     "title": event.get("summary", ""),
-                    "description": event.get("description", ""),
+                    "event_description": event.get("description", ""),
                     "location": event.get("location", ""),
                     "start": start_dt,
                     "end": end_dt,
@@ -177,7 +177,7 @@ def build_dataframe(rows: list[dict[str, Any]]):
         "event_id",
         "status",
         "title",
-        "description",
+        "event_description",
         "location",
         "start",
         "end",
@@ -195,9 +195,14 @@ def build_dataframe(rows: list[dict[str, Any]]):
         return pd.DataFrame(columns=columns)
 
     df = pd.DataFrame(rows)
-    df["start"] = pd.to_datetime(df["start"], errors="coerce")
-    df["end"] = pd.to_datetime(df["end"], errors="coerce")
-    df.sort_values(by=["start", "calendar_name", "title"], inplace=True)
+    df["_sort_start"] = pd.to_datetime(df["start"], errors="coerce")
+    df.sort_values(by=["_sort_start", "calendar_name", "title"], inplace=True)
+
+    for col in ["start", "end", "created", "updated"]:
+        df[col] = pd.to_datetime(df[col], errors="coerce").dt.strftime("%d/%m/%Y")
+        df[col] = df[col].fillna("")
+
+    df.drop(columns=["_sort_start"], inplace=True)
     return df[columns]
 
 
