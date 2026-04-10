@@ -3,7 +3,7 @@
 import argparse
 import json
 import os
-from datetime import datetime, time
+from datetime import datetime, time, timezone
 from pathlib import Path
 from typing import Any
 
@@ -195,12 +195,38 @@ def build_dataframe(rows: list[dict[str, Any]]):
         return pd.DataFrame(columns=columns)
 
     df = pd.DataFrame(rows)
-    df["_sort_start"] = pd.to_datetime(df["start"], errors="coerce")
+
+    def to_sort_datetime(value: Any):
+        if value is None or value == "":
+            return None
+
+        if isinstance(value, pd.Timestamp):
+            dt = value.to_pydatetime()
+        elif isinstance(value, datetime):
+            dt = value
+        elif isinstance(value, str):
+            try:
+                dt = date_parser.isoparse(value)
+            except (ValueError, TypeError):
+                return None
+        else:
+            return None
+
+        if dt.tzinfo is not None:
+            return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt
+
+    def format_date_ddmmyyyy(value: Any) -> str:
+        dt = to_sort_datetime(value)
+        if not dt:
+            return ""
+        return dt.strftime("%d/%m/%Y")
+
+    df["_sort_start"] = df["start"].apply(to_sort_datetime)
     df.sort_values(by=["_sort_start", "calendar_name", "title"], inplace=True)
 
     for col in ["start", "end", "created", "updated"]:
-        df[col] = pd.to_datetime(df[col], errors="coerce").dt.strftime("%d/%m/%Y")
-        df[col] = df[col].fillna("")
+        df[col] = df[col].apply(format_date_ddmmyyyy)
 
     df.drop(columns=["_sort_start"], inplace=True)
     return df[columns]
